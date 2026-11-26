@@ -62,6 +62,7 @@ async function doAuth(isNew){
   const id=$('#mId').value.trim().toLowerCase(),pw=$('#mPw').value;
   if(!/^[a-z0-9_]{3,20}$/.test(id)){setStat('帳號要 3～20 個英文、數字或底線');return;}
   if(pw.length<6){setStat('密碼至少 6 個字');return;}
+  if(isNew&&!$('#mAgree').checked){setStat('請先勾選同意隱私權政策');return;}
   setStat(isNew?'建立帳號中…':'登入中…');
   try{const fb=await fbP;await fb.A.setPersistence(fb.auth,fb.A.browserLocalPersistence);
     const r=isNew?await fb.A.createUserWithEmailAndPassword(fb.auth,id+MAIL,pw):await fb.A.signInWithEmailAndPassword(fb.auth,id+MAIL,pw);
@@ -70,16 +71,23 @@ async function doAuth(isNew){
 }
 function buildUI(){
   const st=document.createElement('style');
-  st.textContent='#mAuth,#mUser{display:flex;flex-direction:column;gap:8px;align-items:center;width:min(300px,90vw)}#mAuth input{width:100%;font:inherit;font-size:16px;padding:8px;border:2px solid #a07a4a;border-radius:7px;background:#fff8e8;color:#3b2a1a}#mAuth .mRow{display:flex;gap:8px;width:100%}#mAuth .mRow button{flex:1}#mAuthStat{min-height:1.2em;font-size:13px;color:#ffe9b8;text-shadow:0 1px 2px #000}#mUser{flex-direction:row;justify-content:center;font-size:13px;color:#ffe9b8;text-shadow:0 1px 2px #000}#mUser button{min-height:30px;font-size:12px;padding:2px 8px}';
+  st.textContent='#mAuth,#mUser{display:flex;flex-direction:column;gap:8px;align-items:center;width:min(300px,90vw)}#mAuth input{width:100%;font:inherit;font-size:16px;padding:8px;border:2px solid #a07a4a;border-radius:7px;background:#fff8e8;color:#3b2a1a}#mAuth .mRow{display:flex;gap:8px;width:100%}#mAuth .mRow button{flex:1}#mAuthStat{min-height:1.2em;font-size:13px;color:#ffe9b8;text-shadow:0 1px 2px #000}#mUser{flex-direction:row;justify-content:center;font-size:13px;color:#ffe9b8;text-shadow:0 1px 2px #000}#mAgreeL{font-size:12px;color:#ffe9b8;text-shadow:0 1px 2px #000}#mAgreeL input{width:auto;vertical-align:middle}#mAgreeL a,#mPriv{color:#ffe9b8}#mPriv{font-size:12px;text-shadow:0 1px 2px #000}#mDel{color:#a02a2a}#mUser button{min-height:30px;font-size:12px;padding:2px 8px}';
   document.head.appendChild(st);
   const box=document.createElement('div');
-  box.innerHTML='<div id="mAuth"><input id="mId" placeholder="帳號（英文或數字）" autocomplete="username" maxlength="20"><input id="mPw" type="password" placeholder="密碼（至少 6 個字）" autocomplete="current-password"><div class="mRow"><button class="wb" id="mIn">登入</button><button class="wb alt" id="mUp">註冊新帳號</button></div><button class="wb alt" id="mGuest" style="font-size:12px;min-height:32px">先不登入（存檔只留在這台裝置）</button></div><div id="mUser" style="display:none"><span id="mUserName"></span><button class="wb alt" id="mLogout">登出</button></div><div id="mAuthStat">連線中…</div>';
+  box.innerHTML='<div id="mAuth"><input id="mId" placeholder="帳號（英文或數字）" autocomplete="username" maxlength="20"><input id="mPw" type="password" placeholder="密碼（至少 6 個字）" autocomplete="current-password"><div class="mRow"><button class="wb" id="mIn">登入</button><button class="wb alt" id="mUp">註冊新帳號</button></div><label id="mAgreeL"><input type="checkbox" id="mAgree"> 註冊前我已閱讀並同意<a href="privacy.html" target="_blank">隱私權政策</a></label><button class="wb alt" id="mGuest" style="font-size:12px;min-height:32px">先不登入（存檔只留在這台裝置）</button></div><div id="mUser" style="display:none"><span id="mUserName"></span><button class="wb alt" id="mLogout">登出</button><button class="wb alt" id="mDel">刪除帳號</button></div><a id="mPriv" href="privacy.html" target="_blank">隱私權政策</a><div id="mAuthStat">連線中…</div>';
   $('#tMenu').after(...box.children);
   $('#tMenu').style.display='none';
   $('#mIn').onclick=()=>doAuth(false);$('#mUp').onclick=()=>doAuth(true);
   $('#mPw').addEventListener('keydown',e=>{if(e.key==='Enter')doAuth(false);});
   $('#mGuest').onclick=()=>{C.uid=null;showMenu(true);setStat('');};
   $('#mLogout').onclick=async()=>{MORI_CLOUD.flush();if(C.uid){try{await FB.A.signOut(FB.auth);}catch(e){}}C.uid=null;showMenu(false);setStat('');};
+  let delArm=0;
+  $('#mDel').onclick=async()=>{if(!C.uid)return;if(!delArm){delArm=1;$('#mDel').textContent='再按一次確認刪除';setStat('⚠️ 帳號和雲端存檔會永久刪除，無法復原');setTimeout(()=>{delArm=0;$('#mDel').textContent='刪除帳號';},5000);return;}
+    delArm=0;setStat('刪除中…');const uid=C.uid;
+    try{clearTimeout(C.timer);C.pending=null;await FB.F.deleteDoc(FB.F.doc(FB.db,'mori_saves',uid));await FB.A.deleteUser(FB.auth.currentUser);
+      LS.del('mori_save_v1_'+uid);LS.del('mori_save_v1_'+uid+'_t');C.uid=null;showMenu(false);setStat('帳號已刪除');}
+    catch(e){console.warn(e);setStat((e&&e.code||'').includes('recent-login')?'為了安全，請先登出再登入，然後馬上按刪除':'刪除失敗：'+((e&&e.code)||''));}
+    $('#mDel').textContent='刪除帳號';};
   userP.then(u=>{if(u)afterLogin(u);else setStat('');}).catch(()=>setStat('⚠️ 連不上伺服器，可以先不登入遊玩'));
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',buildUI);else buildUI();
